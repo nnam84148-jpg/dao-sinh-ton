@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, or } from 'drizzle-orm'
 import { getDatabase } from '../db.js'
+import { revokeSessionAndFinalizeSurvival } from '../player/service.js'
 import { sessions, users } from '../schema.js'
 import { hashPassword, verifyPassword } from './password.js'
 import type { LoginInput, RegistrationInput } from './validation.js'
@@ -141,9 +142,10 @@ export async function loginAccount(input: LoginInput): Promise<AuthSession | nul
   return { user: publicUser, token }
 }
 
-export async function findUserForSession(token: string): Promise<PublicUser | null> {
+export async function findGameSessionForToken(token: string) {
   const [result] = await getDatabase()
     .select({
+      sessionId: sessions.id,
       id: users.id,
       username: users.username,
       email: users.email,
@@ -154,11 +156,17 @@ export async function findUserForSession(token: string): Promise<PublicUser | nu
     .where(and(eq(sessions.tokenHash, hashSessionToken(token)), gt(sessions.expiresAt, new Date())))
     .limit(1)
 
-  return result ?? null
+  if (!result) return null
+
+  const { sessionId, ...user } = result
+  return { id: sessionId, user }
+}
+
+export async function findUserForSession(token: string): Promise<PublicUser | null> {
+  const gameSession = await findGameSessionForToken(token)
+  return gameSession?.user ?? null
 }
 
 export async function revokeSession(token: string) {
-  await getDatabase()
-    .delete(sessions)
-    .where(eq(sessions.tokenHash, hashSessionToken(token)))
+  await revokeSessionAndFinalizeSurvival(hashSessionToken(token))
 }

@@ -4,11 +4,12 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import { z } from 'zod'
 import { readSessionToken } from '../auth/session.js'
 import {
-  findUserForSession,
+  findGameSessionForToken,
   type PublicUser,
 } from '../auth/service.js'
 import {
   ensurePlayerForUser,
+  GameSessionExpiredError,
   getPlayerForUser,
   heartbeatPlayerForUser,
   PLAYER_MAP_HEIGHT,
@@ -17,7 +18,7 @@ import {
 } from './service.js'
 
 export type PlayerOperations = {
-  findUserForSession: typeof findUserForSession
+  findGameSessionForToken: typeof findGameSessionForToken
   getPlayerForUser: typeof getPlayerForUser
   ensurePlayerForUser: typeof ensurePlayerForUser
   savePlayerPositionForUser: typeof savePlayerPositionForUser
@@ -25,7 +26,7 @@ export type PlayerOperations = {
 }
 
 const defaultOperations: PlayerOperations = {
-  findUserForSession,
+  findGameSessionForToken,
   getPlayerForUser,
   ensurePlayerForUser,
   savePlayerPositionForUser,
@@ -39,8 +40,15 @@ const positionSchema = z
   })
   .strict()
 
+const heartbeatSchema = z
+  .object({
+    instanceId: z.string().uuid(),
+  })
+  .strict()
+
 type SessionHandler = (
   user: PublicUser,
+  sessionId: string,
   request: Request,
   response: Response,
   next: NextFunction,
@@ -59,13 +67,13 @@ function withPlayerSession(
     }
 
     try {
-      const user = await operations.findUserForSession(token)
-      if (!user) {
+      const session = await operations.findGameSessionForToken(token)
+      if (!session) {
         response.status(401).json({ error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' })
         return
       }
 
-      await handler(user, request, response, next)
+      await handler(session.user, session.id, request, response, next)
     } catch (error) {
       next(error)
     }
@@ -78,7 +86,7 @@ export function createPlayerRouter(operations: PlayerOperations = defaultOperati
 
   router.get(
     '/me',
-    withPlayerSession(operations, async (user, _request, response) => {
+    withPlayerSession(operations, async (user, _sessionId, _request, response) => {
       const player = await operations.getPlayerForUser(user.id)
 
       if (!player) {
@@ -92,7 +100,7 @@ export function createPlayerRouter(operations: PlayerOperations = defaultOperati
 
   router.put(
     '/me',
-    withPlayerSession(operations, async (user, _request, response) => {
+    withPlayerSession(operations, async (user, _sessionId, _request, response) => {
       const player = await operations.ensurePlayerForUser(user.id)
       response.status(200).json({ player })
     }),
@@ -100,7 +108,7 @@ export function createPlayerRouter(operations: PlayerOperations = defaultOperati
 
   router.patch(
     '/me/position',
-    withPlayerSession(operations, async (user, request, response) => {
+    withPlayerSession(operations, async (user, _sessionId, request, response) => {
       const parsed = positionSchema.safeParse(request.body)
 
       if (!parsed.success) {
@@ -123,8 +131,27 @@ export function createPlayerRouter(operations: PlayerOperations = defaultOperati
 
   router.post(
     '/me/heartbeat',
-    withPlayerSession(operations, async (user, _request, response) => {
-      const player = await operations.heartbeatPlayerForUser(user.id)
+    withPlayerSession(operations, async (user, sessionId, request, response) => {
+      const parsed = heartbeatSchema.safeParse(request.body)
+
+      if (!parsed.success) {
+        response.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Phiên game không hợp lệ.',
+        })
+        return
+      }
+
+      let player
+      try {
+        player = await operations.heartbeatPlayerForUser(user.id, sessionId, parsed.data.instanceId)
+      } catch (error) {
+        if (error instanceof GameSessionExpiredError) {
+          response.status(401).json({ error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' })
+          return
+        }
+
+        throw error
+      }
 
       if (!player) {
         response.status(404).json({ error: 'Nhân vật chưa được tạo.' })

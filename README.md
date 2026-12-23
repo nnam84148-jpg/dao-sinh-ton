@@ -60,6 +60,8 @@ Authentication uses `POST /api/auth/register`, `POST /api/auth/login`, `POST /ap
 
 The Drizzle schema is in `server/src/schema.ts`. `npm run db:generate` creates a SQL migration under `server/drizzle/`; it does not apply the migration. Review and approve the generated schema before running any migration against Neon.
 
+Player survival time is accumulated by authenticated game heartbeats, not by account login or Player reads. The backend tracks per-tab game presence with a 30-second heartbeat lease and stores Hunger/Health progress remainders in PostgreSQL. Review and apply the generated migration manually before deploying this backend version; builds and Render deploys do not apply migrations.
+
 ## Deploying to Render
 
 Deploy this project as one Node.js Web Service from the repository root. Express serves the Vite `dist/` output and the `/api/*` routes from the same origin, so production uses the frontend's relative `/api` requests without CORS configuration.

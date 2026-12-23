@@ -106,10 +106,11 @@ export async function savePlayerPosition(position: { x: number; y: number }) {
   )
 }
 
-export async function sendPlayerHeartbeat() {
+export async function sendPlayerHeartbeat(instanceId: string) {
   return readPlayer(
     await requestPlayerApi('me/heartbeat', {
       method: 'POST',
+      body: JSON.stringify({ instanceId }),
     }),
   )
 }

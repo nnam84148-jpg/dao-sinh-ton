@@ -5,9 +5,11 @@ import request from 'supertest'
 import { test } from 'node:test'
 import { createPlayerRouter } from './router.js'
 import type { PlayerOperations } from './router.js'
-import type { PlayerState } from './service.js'
+import { GameSessionExpiredError, type PlayerState } from './service.js'
 
 const ownerId = '00000000-0000-4000-8000-000000000001'
+const sessionId = '00000000-0000-4000-8000-000000000003'
+const instanceId = '00000000-0000-4000-8000-000000000004'
 const player: PlayerState = {
   id: '00000000-0000-4000-8000-000000000002',
   health: 100,
@@ -20,14 +22,18 @@ const player: PlayerState = {
 
 function createTestApp(overrides: Partial<PlayerOperations> = {}) {
   const savedPositions: Array<{ userId: string; x: number; y: number }> = []
+  const heartbeats: Array<{ userId: string; sessionId: string; instanceId: string }> = []
   const operations: PlayerOperations = {
-    findUserForSession: async (token) =>
+    findGameSessionForToken: async (token) =>
       token === 'valid-session'
         ? {
-            id: ownerId,
-            username: 'islander',
-            email: 'islander@example.com',
-            createdAt: player.createdAt,
+            id: sessionId,
+            user: {
+              id: ownerId,
+              username: 'islander',
+              email: 'islander@example.com',
+              createdAt: player.createdAt,
+            },
           }
         : null,
     getPlayerForUser: async (userId) => (userId === ownerId ? player : null),
@@ -36,7 +42,10 @@ function createTestApp(overrides: Partial<PlayerOperations> = {}) {
       savedPositions.push({ userId, ...position })
       return { ...player, ...position }
     },
-    heartbeatPlayerForUser: async (userId) => (userId === ownerId ? player : null),
+    heartbeatPlayerForUser: async (userId, authSessionId, gameInstanceId) => {
+      heartbeats.push({ userId, sessionId: authSessionId, instanceId: gameInstanceId })
+      return userId === ownerId ? player : null
+    },
     ...overrides,
   }
 
@@ -44,11 +53,11 @@ function createTestApp(overrides: Partial<PlayerOperations> = {}) {
   app.use(express.json())
   app.use('/api/player', createPlayerRouter(operations))
 
-  return { app, savedPositions }
+  return { app, savedPositions, heartbeats }
 }
 
 test('player endpoints require a valid session and scope reads to its account', async () => {
-  const { app } = createTestApp()
+  const { app, heartbeats } = createTestApp()
 
   assert.equal((await request(app).get('/api/player/me')).status, 401)
   assert.equal(
@@ -63,20 +72,46 @@ test('player endpoints require a valid session and scope reads to its account', 
   assert.equal(response.status, 200)
   assert.equal(response.body.player.id, player.id)
   assert.equal(response.body.player.userId, undefined)
+  assert.deepEqual(heartbeats, [])
 })
 
-test('player creation and heartbeat use the authenticated account', async () => {
-  const { app } = createTestApp()
+test('player creation does not start survival and game heartbeat uses authenticated identity', async () => {
+  const { app, heartbeats } = createTestApp()
   const cookie = 'dao_session=valid-session'
 
   const created = await request(app).put('/api/player/me').set('Cookie', cookie)
   assert.equal(created.status, 200)
   assert.equal(created.body.player.id, player.id)
+  assert.deepEqual(heartbeats, [])
+
+  const invalidHeartbeat = await request(app)
+    .post('/api/player/me/heartbeat')
+    .set('Cookie', cookie)
+    .send({ instanceId, clientTime: '2026-01-01T00:00:00.000Z' })
+  assert.equal(invalidHeartbeat.status, 400)
+  assert.deepEqual(heartbeats, [])
 
   const heartbeat = await request(app)
     .post('/api/player/me/heartbeat')
     .set('Cookie', cookie)
+    .send({ instanceId })
   assert.equal(heartbeat.status, 200)
+  assert.deepEqual(heartbeats, [{ userId: ownerId, sessionId, instanceId }])
+})
+
+test('heartbeats reject expired sessions without returning a server error', async () => {
+  const app = createTestApp({
+    heartbeatPlayerForUser: async () => {
+      throw new GameSessionExpiredError()
+    },
+  }).app
+
+  const response = await request(app)
+    .post('/api/player/me/heartbeat')
+    .set('Cookie', 'dao_session=valid-session')
+    .send({ instanceId })
+
+  assert.equal(response.status, 401)
 })
 
 test('missing players return 404 and database failures reach the API error handler', async () => {

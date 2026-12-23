@@ -736,10 +736,11 @@ function App() {
     const initialPlayer = playerStateRef.current;
     if (phase !== 'playing' || !gameRef.current || !initialPlayer) return;
 
+    const gameInstanceId = crypto.randomUUID();
     const scene = new IslandScene();
     scene.configurePlayer(initialPlayer, {
       savePosition: savePlayerPosition,
-      heartbeat: sendPlayerHeartbeat,
+      heartbeat: () => sendPlayerHeartbeat(gameInstanceId),
       onState: (player) => {
         playerStateRef.current = player;
         setFeedback('');
