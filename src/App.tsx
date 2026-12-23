@@ -167,36 +167,48 @@ class IslandScene extends Phaser.Scene {
     const panelX = 16;
     const panelY = 82;
     const panelWidth = 270;
-    const barX = 30;
-    const barWidth = 242;
-    const barHeight = 11;
+    const panelHeight = 94;
+    const barX = 60;
+    const barWidth = 212;
+    const barHeight = 10;
+    const health = Phaser.Math.Clamp(player.health, 0, 100);
+    const hunger = Phaser.Math.Clamp(player.hunger, 0, 100);
 
-    this.healthValueText.setText(`${player.health}/100`);
-    this.hungerValueText.setText(`${player.hunger}/100`);
+    this.healthValueText.setText(`${Math.round(health)}/100`);
+    this.hungerValueText.setText(`${Math.round(hunger)}/100`);
 
     this.survivalHud.clear();
-    this.survivalHud.fillStyle(0x17251d, 0.94);
-    this.survivalHud.fillRect(panelX, panelY, panelWidth, 94);
-    this.survivalHud.lineStyle(2, 0xc9a65e, 1);
-    this.survivalHud.strokeRect(panelX, panelY, panelWidth, 94);
+    this.survivalHud.fillStyle(0x0b100d, 1);
+    this.survivalHud.fillRect(panelX, panelY, panelWidth, panelHeight);
+    this.survivalHud.fillStyle(0x17251d, 1);
+    this.survivalHud.fillRect(
+      panelX + 4,
+      panelY + 4,
+      panelWidth - 8,
+      panelHeight - 8,
+    );
 
+    this.survivalHud.fillStyle(0x0b100d, 1);
+    this.survivalHud.fillRect(barX - 2, 111, barWidth + 4, barHeight + 4);
     this.survivalHud.fillStyle(0x354239, 1);
     this.survivalHud.fillRect(barX, 113, barWidth, barHeight);
-    this.survivalHud.fillStyle(0x9bc35b, 1);
+    this.survivalHud.fillStyle(0xd54747, 1);
     this.survivalHud.fillRect(
       barX,
       113,
-      barWidth * (Phaser.Math.Clamp(player.health, 0, 100) / 100),
+      barWidth * (health / 100),
       barHeight,
     );
 
+    this.survivalHud.fillStyle(0x0b100d, 1);
+    this.survivalHud.fillRect(barX - 2, 153, barWidth + 4, barHeight + 4);
     this.survivalHud.fillStyle(0x354239, 1);
     this.survivalHud.fillRect(barX, 155, barWidth, barHeight);
-    this.survivalHud.fillStyle(0xd58b45, 1);
+    this.survivalHud.fillStyle(0xe4a13b, 1);
     this.survivalHud.fillRect(
       barX,
       155,
-      barWidth * (Phaser.Math.Clamp(player.hunger, 0, 100) / 100),
+      barWidth * (hunger / 100),
       barHeight,
     );
   }
@@ -243,6 +255,9 @@ class IslandScene extends Phaser.Scene {
         `/assets/player/player_frames_16_png/${key}.png`
       );
     });
+
+    this.load.image('health-heart', '/assets/ui/health_heart.png');
+    this.load.image('hunger-chicken-leg', '/assets/ui/hunger_chicken_leg.png');
 
     ISLAND_TERRAIN_KEYS.forEach((key) => {
       this.load.image(key, `/assets/island/${key}.png`);
@@ -572,7 +587,12 @@ class IslandScene extends Phaser.Scene {
     this.survivalHud = this.add.graphics()
       .setScrollFactor(0)
       .setDepth(2000);
-    this.add.text(30, 91, 'HEALTH', {
+    this.add.image(30, 96, 'health-heart')
+      .setOrigin(0, 0)
+      .setDisplaySize(24, 24)
+      .setScrollFactor(0)
+      .setDepth(2001);
+    this.add.text(60, 91, 'HEALTH', {
       fontSize: '13px',
       color: '#f1e4bd',
       fontStyle: 'bold'
@@ -582,7 +602,12 @@ class IslandScene extends Phaser.Scene {
       color: '#ffffff',
       fontStyle: 'bold'
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(2001);
-    this.add.text(30, 133, 'HUNGER', {
+    this.add.image(30, 138, 'hunger-chicken-leg')
+      .setOrigin(0, 0)
+      .setDisplaySize(24, 24)
+      .setScrollFactor(0)
+      .setDepth(2001);
+    this.add.text(60, 133, 'HUNGER', {
       fontSize: '13px',
       color: '#f1e4bd',
       fontStyle: 'bold'
