@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:render": "npm run build && npm run server:build",
     "lint": "eslint .",
     "preview": "vite preview",
     "server:dev": "tsx watch server/src/index.ts",

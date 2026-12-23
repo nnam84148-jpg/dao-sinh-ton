@@ -60,6 +60,17 @@ Authentication uses `POST /api/auth/register`, `POST /api/auth/login`, `POST /ap
 
 The Drizzle schema is in `server/src/schema.ts`. `npm run db:generate` creates a SQL migration under `server/drizzle/`; it does not apply the migration. Review and approve the generated schema before running any migration against Neon.
 
+## Deploying to Render
+
+Deploy this project as one Node.js Web Service from the repository root. Express serves the Vite `dist/` output and the `/api/*` routes from the same origin, so production uses the frontend's relative `/api` requests without CORS configuration.
+
+- Build Command: `npm ci --include=dev && npm run build:render`
+- Start Command: `npm run server:start`
+- Health Check Path: `/api/health`
+- Environment Variables: `NODE_ENV=production`, `DATABASE_URL` (set as a secret using the Neon pooled connection string), and optionally `NODE_VERSION=24.19.0`. Render provides `PORT` automatically.
+
+The Render build runs `npm run build` for the frontend and `npm run server:build` for Express. The Web Service does not use a Publish Directory. The frontend build output is `dist/`, served by Express. Do not run database migrations as part of the deploy command.
+
 You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
 
 ```js

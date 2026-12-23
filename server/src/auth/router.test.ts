@@ -71,6 +71,9 @@ test('registration validates input, creates a cookie session, and omits password
   assert.equal(response.body.user.password_hash, undefined)
   assert.match(response.headers['set-cookie'][0], /HttpOnly/i)
   assert.match(response.headers['set-cookie'][0], /SameSite=Lax/i)
+  if (process.env.NODE_ENV === 'production') {
+    assert.match(response.headers['set-cookie'][0], /Secure/i)
+  }
 })
 
 test('registration rejects a duplicate email without returning internal errors', async () => {
