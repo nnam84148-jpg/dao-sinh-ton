@@ -6,6 +6,7 @@ import { createAuthRouter } from './router.js'
 import type { AuthOperations } from './router.js'
 import { AccountConflictError } from './service.js'
 import type { PublicUser } from './service.js'
+import { configureTrustProxy } from '../trustProxy.js'
 
 const validUser: PublicUser = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -14,7 +15,7 @@ const validUser: PublicUser = {
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 }
 
-function createTestApp() {
+function createTestApp(nodeEnv?: string) {
   const sessions = new Map<string, PublicUser>()
   let registeredEmail: string | undefined
 
@@ -43,6 +44,7 @@ function createTestApp() {
   }
 
   const app = express()
+  configureTrustProxy(app, nodeEnv)
   app.use(express.json())
   app.use('/api/auth', createAuthRouter(operations))
 
@@ -169,16 +171,38 @@ test('session lookup, unauthenticated access, and logout behave correctly', asyn
 })
 
 test('login attempts are rate limited', async () => {
-  const app = createTestApp()
+  const app = createTestApp('production')
   let lastStatus = 0
 
   for (let attempt = 0; attempt < 11; attempt += 1) {
     const response = await request(app).post('/api/auth/login').send({
       email: validUser.email,
       password: 'incorrect-password',
-    })
+    }).set('X-Forwarded-For', '203.0.113.15')
     lastStatus = response.status
   }
 
   assert.equal(lastStatus, 429)
+
+  const otherClient = await request(app).post('/api/auth/login').send({
+    email: validUser.email,
+    password: 'incorrect-password',
+  }).set('X-Forwarded-For', '198.51.100.27')
+
+  assert.equal(otherClient.status, 401)
+})
+
+test('production trusts the Render proxy hop to resolve the client IP', async () => {
+  const app = express()
+  configureTrustProxy(app, 'production')
+  app.get('/client-ip', (request, response) => {
+    response.json({ ip: request.ip })
+  })
+
+  const response = await request(app)
+    .get('/client-ip')
+    .set('X-Forwarded-For', '203.0.113.42')
+
+  assert.equal(response.status, 200)
+  assert.equal(response.body.ip, '203.0.113.42')
 })
