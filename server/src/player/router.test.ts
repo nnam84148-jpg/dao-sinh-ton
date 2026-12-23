@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import express from 'express'
+import type { NextFunction, Request, Response } from 'express'
 import request from 'supertest'
 import { test } from 'node:test'
 import { createPlayerRouter } from './router.js'
@@ -17,7 +18,7 @@ const player: PlayerState = {
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 }
 
-function createTestApp() {
+function createTestApp(overrides: Partial<PlayerOperations> = {}) {
   const savedPositions: Array<{ userId: string; x: number; y: number }> = []
   const operations: PlayerOperations = {
     findUserForSession: async (token) =>
@@ -36,6 +37,7 @@ function createTestApp() {
       return { ...player, ...position }
     },
     heartbeatPlayerForUser: async (userId) => (userId === ownerId ? player : null),
+    ...overrides,
   }
 
   const app = express()
@@ -75,6 +77,48 @@ test('player creation and heartbeat use the authenticated account', async () => 
     .post('/api/player/me/heartbeat')
     .set('Cookie', cookie)
   assert.equal(heartbeat.status, 200)
+})
+
+test('missing players return 404 and database failures reach the API error handler', async () => {
+  const cookie = 'dao_session=valid-session'
+  const missingPlayerApp = createTestApp({
+    getPlayerForUser: async () => null,
+  }).app
+
+  const missingPlayer = await request(missingPlayerApp)
+    .get('/api/player/me')
+    .set('Cookie', cookie)
+  assert.equal(missingPlayer.status, 404)
+  assert.equal(missingPlayer.body.error, 'Nhân vật chưa được tạo.')
+
+  const databaseError = Object.assign(new Error('query failed'), {
+    cause: Object.assign(new Error('relation does not exist'), { code: '42P01' }),
+  })
+  const databaseFailureApp = createTestApp({
+    getPlayerForUser: async () => {
+      throw databaseError
+    },
+  }).app
+
+  databaseFailureApp.use((
+    error: unknown,
+    _request: Request,
+    response: Response,
+    next: NextFunction,
+  ) => {
+    if (response.headersSent) {
+      next(error)
+      return
+    }
+
+    response.status(500).json({ error: 'Đã xảy ra lỗi máy chủ.' })
+  })
+
+  const databaseFailure = await request(databaseFailureApp)
+    .get('/api/player/me')
+    .set('Cookie', cookie)
+  assert.equal(databaseFailure.status, 500)
+  assert.equal(databaseFailure.body.error, 'Đã xảy ra lỗi máy chủ.')
 })
 
 test('position updates reject out-of-bounds or client-selected account data', async () => {

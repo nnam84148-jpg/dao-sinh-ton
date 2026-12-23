@@ -126,7 +126,9 @@ const STRUCTURE_PLACEMENTS: Array<IslandPlacement & {
 class IslandScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private survivalText!: Phaser.GameObjects.Text;
+  private survivalHud!: Phaser.GameObjects.Graphics;
+  private healthValueText!: Phaser.GameObjects.Text;
+  private hungerValueText!: Phaser.GameObjects.Text;
   private initialPlayerState: PlayerState | null = null;
   private playerSync: PlayerSyncCallbacks | null = null;
   private lastSavedX = 0;
@@ -161,9 +163,41 @@ class IslandScene extends Phaser.Scene {
     this.playerSync = sync;
   }
 
-  private updateSurvivalText(player: PlayerState) {
-    this.survivalText.setText(
-      `HEALTH ${Math.round(player.health)}/100   HUNGER ${Math.round(player.hunger)}/100`,
+  private updateSurvivalHud(player: PlayerState) {
+    const panelX = 16;
+    const panelY = 82;
+    const panelWidth = 270;
+    const barX = 30;
+    const barWidth = 242;
+    const barHeight = 11;
+
+    this.healthValueText.setText(`${player.health}/100`);
+    this.hungerValueText.setText(`${player.hunger}/100`);
+
+    this.survivalHud.clear();
+    this.survivalHud.fillStyle(0x17251d, 0.94);
+    this.survivalHud.fillRect(panelX, panelY, panelWidth, 94);
+    this.survivalHud.lineStyle(2, 0xc9a65e, 1);
+    this.survivalHud.strokeRect(panelX, panelY, panelWidth, 94);
+
+    this.survivalHud.fillStyle(0x354239, 1);
+    this.survivalHud.fillRect(barX, 113, barWidth, barHeight);
+    this.survivalHud.fillStyle(0x9bc35b, 1);
+    this.survivalHud.fillRect(
+      barX,
+      113,
+      barWidth * (Phaser.Math.Clamp(player.health, 0, 100) / 100),
+      barHeight,
+    );
+
+    this.survivalHud.fillStyle(0x354239, 1);
+    this.survivalHud.fillRect(barX, 155, barWidth, barHeight);
+    this.survivalHud.fillStyle(0xd58b45, 1);
+    this.survivalHud.fillRect(
+      barX,
+      155,
+      barWidth * (Phaser.Math.Clamp(player.hunger, 0, 100) / 100),
+      barHeight,
     );
   }
 
@@ -178,7 +212,7 @@ class IslandScene extends Phaser.Scene {
       .then((player) => {
         this.lastSavedX = player.x;
         this.lastSavedY = player.y;
-        this.updateSurvivalText(player);
+        this.updateSurvivalHud(player);
         this.playerSync?.onState(player);
       })
       .catch((error: unknown) => this.playerSync?.onError(error))
@@ -193,7 +227,7 @@ class IslandScene extends Phaser.Scene {
     this.heartbeatPending = true;
     void this.playerSync.heartbeat()
       .then((player) => {
-        this.updateSurvivalText(player);
+        this.updateSurvivalHud(player);
         this.playerSync?.onState(player);
       })
       .catch((error: unknown) => this.playerSync?.onError(error))
@@ -535,12 +569,31 @@ class IslandScene extends Phaser.Scene {
       color: '#ffffff'
     }).setScrollFactor(0).setDepth(2000);
 
-    this.survivalText = this.add.text(20, 80, '', {
+    this.survivalHud = this.add.graphics()
+      .setScrollFactor(0)
+      .setDepth(2000);
+    this.add.text(30, 91, 'HEALTH', {
+      fontSize: '13px',
+      color: '#f1e4bd',
+      fontStyle: 'bold'
+    }).setScrollFactor(0).setDepth(2001);
+    this.healthValueText = this.add.text(272, 91, '', {
+      fontSize: '13px',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(2001);
+    this.add.text(30, 133, 'HUNGER', {
+      fontSize: '13px',
+      color: '#f1e4bd',
+      fontStyle: 'bold'
+    }).setScrollFactor(0).setDepth(2001);
+    this.hungerValueText = this.add.text(272, 133, '', {
       fontSize: '14px',
-      color: '#ffffff'
-    }).setScrollFactor(0).setDepth(2000);
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(2001);
     if (this.initialPlayerState) {
-      this.updateSurvivalText(this.initialPlayerState);
+      this.updateSurvivalHud(this.initialPlayerState);
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.savePosition, this);
