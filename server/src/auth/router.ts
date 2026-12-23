@@ -1,6 +1,6 @@
 import cookieParser from 'cookie-parser'
 import { Router } from 'express'
-import type { Request, Response } from 'express'
+import type { Response } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import {
   AccountConflictError,
@@ -10,9 +10,9 @@ import {
   revokeSession,
   SESSION_MAX_AGE_MS,
 } from './service.js'
+import { readSessionToken, SESSION_COOKIE_NAME } from './session.js'
 import { loginSchema, registrationSchema } from './validation.js'
 
-const SESSION_COOKIE = 'dao_session'
 const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -46,20 +46,15 @@ function createAuthRateLimit() {
   })
 }
 
-function readSessionToken(request: Request) {
-  const token = request.cookies?.[SESSION_COOKIE]
-  return typeof token === 'string' ? token : undefined
-}
-
 function setSessionCookie(response: Response, token: string) {
-  response.cookie(SESSION_COOKIE, token, {
+  response.cookie(SESSION_COOKIE_NAME, token, {
     ...SESSION_COOKIE_OPTIONS,
     maxAge: SESSION_MAX_AGE_MS,
   })
 }
 
 function clearSessionCookie(response: Response) {
-  response.clearCookie(SESSION_COOKIE, SESSION_COOKIE_OPTIONS)
+  response.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS)
 }
 
 export function createAuthRouter(operations: AuthOperations = defaultOperations) {

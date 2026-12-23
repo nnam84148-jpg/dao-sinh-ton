@@ -13,7 +13,7 @@
     "server:build": "tsc -p server/tsconfig.json",
     "server:start": "node server/dist/index.js",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
-    "test:server": "tsx --test server/src/auth/password.test.ts server/src/auth/router.test.ts"
+    "test:server": "tsx --test server/src/auth/password.test.ts server/src/auth/router.test.ts server/src/player/router.test.ts server/src/player/service.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -9,6 +9,20 @@ import {
   logoutAccount,
   type AccountUser,
 } from './authApi';
+import {
+  getOrCreatePlayer,
+  PlayerApiError,
+  savePlayerPosition,
+  sendPlayerHeartbeat,
+  type PlayerState,
+} from './playerApi';
+
+type PlayerSyncCallbacks = {
+  savePosition: (position: { x: number; y: number }) => Promise<PlayerState>;
+  heartbeat: () => Promise<PlayerState>;
+  onState: (player: PlayerState) => void;
+  onError: (error: unknown) => void;
+};
 
 const PLAYER_FRAME_KEYS = Array.from(
   { length: 16 },
@@ -112,6 +126,15 @@ const STRUCTURE_PLACEMENTS: Array<IslandPlacement & {
 class IslandScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private survivalText!: Phaser.GameObjects.Text;
+  private initialPlayerState: PlayerState | null = null;
+  private playerSync: PlayerSyncCallbacks | null = null;
+  private lastSavedX = 0;
+  private lastSavedY = 0;
+  private nextPositionSaveAt = 0;
+  private nextHeartbeatAt = 0;
+  private positionSavePending = false;
+  private heartbeatPending = false;
 
   private keys!: {
     W: Phaser.Input.Keyboard.Key;
@@ -131,6 +154,52 @@ class IslandScene extends Phaser.Scene {
 
   constructor() {
     super('IslandScene');
+  }
+
+  configurePlayer(player: PlayerState, sync: PlayerSyncCallbacks) {
+    this.initialPlayerState = player;
+    this.playerSync = sync;
+  }
+
+  private updateSurvivalText(player: PlayerState) {
+    this.survivalText.setText(
+      `HEALTH ${Math.round(player.health)}/100   HUNGER ${Math.round(player.hunger)}/100`,
+    );
+  }
+
+  private savePosition() {
+    if (!this.playerSync || this.positionSavePending) return;
+
+    const position = { x: this.player.x, y: this.player.y };
+    if (Math.hypot(position.x - this.lastSavedX, position.y - this.lastSavedY) < 2) return;
+
+    this.positionSavePending = true;
+    void this.playerSync.savePosition(position)
+      .then((player) => {
+        this.lastSavedX = player.x;
+        this.lastSavedY = player.y;
+        this.updateSurvivalText(player);
+        this.playerSync?.onState(player);
+      })
+      .catch((error: unknown) => this.playerSync?.onError(error))
+      .finally(() => {
+        this.positionSavePending = false;
+      });
+  }
+
+  private sendHeartbeat() {
+    if (!this.playerSync || this.heartbeatPending) return;
+
+    this.heartbeatPending = true;
+    void this.playerSync.heartbeat()
+      .then((player) => {
+        this.updateSurvivalText(player);
+        this.playerSync?.onState(player);
+      })
+      .catch((error: unknown) => this.playerSync?.onError(error))
+      .finally(() => {
+        this.heartbeatPending = false;
+      });
   }
 
   preload() {
@@ -414,10 +483,12 @@ class IslandScene extends Phaser.Scene {
     });
 
     this.player = this.physics.add.sprite(
-      800,
-      600,
+      this.initialPlayerState?.x ?? 800,
+      this.initialPlayerState?.y ?? 600,
       PLAYER_FRAME_KEYS[0]
     );
+    this.lastSavedX = this.player.x;
+    this.lastSavedY = this.player.y;
 
     // Kích thước hiển thị
     this.player.setScale(0.28);
@@ -463,13 +534,23 @@ class IslandScene extends Phaser.Scene {
       fontSize: '14px',
       color: '#ffffff'
     }).setScrollFactor(0).setDepth(2000);
+
+    this.survivalText = this.add.text(20, 80, '', {
+      fontSize: '14px',
+      color: '#ffffff'
+    }).setScrollFactor(0).setDepth(2000);
+    if (this.initialPlayerState) {
+      this.updateSurvivalText(this.initialPlayerState);
+    }
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.savePosition, this);
   }
 
   // =================================
   // DI CHUYỂN NHÂN VẬT
   // =================================
 
-  update() {
+  update(time: number) {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
 
     const speed = 200;
@@ -509,13 +590,26 @@ class IslandScene extends Phaser.Scene {
       this.player.anims.stop();
       this.player.setTexture(this.idleFrames[this.facing]);
     }
+
+    if (time >= this.nextPositionSaveAt) {
+      this.nextPositionSaveAt = time + 2000;
+      this.savePosition();
+    }
+
+    if (time >= this.nextHeartbeatAt) {
+      this.nextHeartbeatAt = time + 10000;
+      this.sendHeartbeat();
+    }
   }
 }
 
 function App() {
   const gameRef = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState<'checking' | 'guest' | 'playing'>('checking');
+  const [phase, setPhase] = useState<
+    'checking' | 'guest' | 'loading-player' | 'player-error' | 'playing'
+  >('checking');
   const [account, setAccount] = useState<AccountUser | null>(null);
+  const playerStateRef = useRef<PlayerState | null>(null);
   const [notice, setNotice] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -523,23 +617,37 @@ function App() {
   useEffect(() => {
     let active = true;
 
-    getCurrentUser()
-      .then((user) => {
+    async function restorePlayerSession() {
+      try {
+        const user = await getCurrentUser();
         if (!active) return;
         setAccount(user);
-        setPhase('playing');
-      })
-      .catch((error: unknown) => {
+        setPhase('loading-player');
+
+        const player = await getOrCreatePlayer();
         if (!active) return;
-        setPhase('guest');
-        if (!(error instanceof AuthApiError && error.status === 401)) {
+        playerStateRef.current = player;
+        setPhase('playing');
+      } catch (error: unknown) {
+        if (!active) return;
+
+        if (error instanceof AuthApiError) {
+          setPhase('guest');
+          if (error.status !== 401) {
+            setFeedback(error.message);
+          }
+        } else {
+          setPhase('player-error');
           setFeedback(
-            error instanceof AuthApiError
+            error instanceof PlayerApiError
               ? error.message
-              : 'Khong the kiem tra phien dang nhap.',
+              : 'Không thể tải dữ liệu nhân vật.',
           );
         }
-      });
+      }
+    }
+
+    void restorePlayerSession();
 
     return () => {
       active = false;
@@ -547,7 +655,25 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (phase !== 'playing' || !gameRef.current) return;
+    const initialPlayer = playerStateRef.current;
+    if (phase !== 'playing' || !gameRef.current || !initialPlayer) return;
+
+    const scene = new IslandScene();
+    scene.configurePlayer(initialPlayer, {
+      savePosition: savePlayerPosition,
+      heartbeat: sendPlayerHeartbeat,
+      onState: (player) => {
+        playerStateRef.current = player;
+        setFeedback('');
+      },
+      onError: (error) => {
+        setFeedback(
+          error instanceof PlayerApiError
+            ? error.message
+            : 'Không thể lưu trạng thái nhân vật.',
+        );
+      },
+    });
 
     const game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -568,7 +694,7 @@ function App() {
         }
       },
 
-      scene: [IslandScene],
+      scene: [scene],
 
       scale: {
         mode: Phaser.Scale.FIT,
@@ -583,7 +709,41 @@ function App() {
     setAccount(user);
     setNotice(successNotice);
     setFeedback('');
-    setPhase('playing');
+    setPhase('loading-player');
+
+    void getOrCreatePlayer()
+      .then((player) => {
+        playerStateRef.current = player;
+        setPhase('playing');
+      })
+      .catch((error: unknown) => {
+        setFeedback(
+          error instanceof PlayerApiError
+            ? error.message
+            : 'Không thể tải dữ liệu nhân vật.',
+        );
+        setPhase('player-error');
+      });
+  }
+
+  function retryPlayerLoad() {
+    if (!account) return;
+
+    setFeedback('');
+    setPhase('loading-player');
+    void getOrCreatePlayer()
+      .then((player) => {
+        playerStateRef.current = player;
+        setPhase('playing');
+      })
+      .catch((error: unknown) => {
+        setFeedback(
+          error instanceof PlayerApiError
+            ? error.message
+            : 'Không thể tải dữ liệu nhân vật.',
+        );
+        setPhase('player-error');
+      });
   }
 
   async function handleLogout() {
@@ -592,6 +752,7 @@ function App() {
     try {
       await logoutAccount();
       setAccount(null);
+      playerStateRef.current = null;
       setNotice('');
       setFeedback('');
       setPhase('guest');
@@ -606,12 +767,12 @@ function App() {
     }
   }
 
-  if (phase === 'checking') {
+  if (phase === 'checking' || phase === 'loading-player') {
     return (
       <main className="auth-page">
         <section className="auth-card loading-card" aria-live="polite">
           <p className="eyebrow">DAO SINH TON</p>
-          <h1>DANG KIEM TRA PHIEN...</h1>
+          <h1>{phase === 'checking' ? 'DANG KIEM TRA PHIEN...' : 'DANG TAI NHAN VAT...'}</h1>
         </section>
       </main>
     );
@@ -619,6 +780,29 @@ function App() {
 
   if (phase === 'guest') {
     return <AuthScreen initialError={feedback} onAuthenticated={handleAuthenticated} />;
+  }
+
+  if (phase === 'player-error') {
+    return (
+      <main className="auth-page">
+        <section className="auth-card loading-card" aria-labelledby="player-error-title">
+          <p className="eyebrow">DAO SINH TON // PLAYER DATA</p>
+          <h1 id="player-error-title">KHONG TAI DUOC NHAN VAT</h1>
+          <p className="auth-message auth-message-error" role="alert">{feedback}</p>
+          <button className="pixel-button auth-submit" onClick={retryPlayerLoad} type="button">
+            THU LAI
+          </button>
+          <button
+            className="text-button"
+            disabled={isLoggingOut}
+            onClick={handleLogout}
+            type="button"
+          >
+            {isLoggingOut ? 'DANG DANG XUAT...' : 'DANG XUAT'}
+          </button>
+        </section>
+      </main>
+    );
   }
 
   if (!account) {
