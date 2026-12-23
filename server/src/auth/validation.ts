@@ -20,7 +20,7 @@ export const registrationSchema = z
     email: emailSchema,
     password: z
       .string()
-      .min(10, 'Mật khẩu cần ít nhất 10 ký tự.')
+      .min(6, 'Mật khẩu cần ít nhất 6 ký tự.')
       .max(72, 'Mật khẩu tối đa 72 ký tự.')
       .refine(
         (password) => Buffer.byteLength(password, 'utf8') <= 72,

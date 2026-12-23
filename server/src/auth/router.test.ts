@@ -95,6 +95,35 @@ test('registration rejects a duplicate email without returning internal errors',
   assert.equal(duplicate.body.error, 'Email hoặc tên tài khoản đã được sử dụng.')
 })
 
+test('registration accepts six characters and enforces the bcrypt UTF-8 byte limit', async () => {
+  const app = createTestApp()
+  const baseInput = {
+    username: 'survivor',
+    email: 'survivor@example.com',
+  }
+
+  const tooShort = await request(app).post('/api/auth/register').send({
+    ...baseInput,
+    password: 'abcde',
+  })
+  assert.equal(tooShort.status, 400)
+  assert.equal(tooShort.body.error, 'Mật khẩu cần ít nhất 6 ký tự.')
+
+  const accepted = await request(app).post('/api/auth/register').send({
+    ...baseInput,
+    password: 'abc123',
+  })
+  assert.equal(accepted.status, 201)
+
+  const tooManyUtf8Bytes = await request(app).post('/api/auth/register').send({
+    ...baseInput,
+    email: 'another-survivor@example.com',
+    password: 'é'.repeat(37),
+  })
+  assert.equal(tooManyUtf8Bytes.status, 400)
+  assert.equal(tooManyUtf8Bytes.body.error, 'Mật khẩu không được vượt quá 72 byte UTF-8.')
+})
+
 test('login accepts valid credentials and rejects an incorrect password', async () => {
   const app = createTestApp()
   const successfulLogin = await request(app).post('/api/auth/login').send({

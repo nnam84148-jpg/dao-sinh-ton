@@ -2,31 +2,36 @@
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 28px 16px;
+  padding: 24px 16px;
   background:
-    linear-gradient(rgba(18, 38, 42, 0.88), rgba(18, 38, 42, 0.94)),
-    repeating-linear-gradient(0deg, #24433e 0 2px, #1d3836 2px 4px);
-  color: #f5e8bd;
+    radial-gradient(ellipse at 50% 12%, rgba(114, 143, 83, 0.2), transparent 42%),
+    repeating-linear-gradient(0deg, #203b32 0 3px, #1c342d 3px 6px);
+  color: #f2e4bb;
   font-family: "Courier New", monospace;
 }
 
 .auth-card {
-  width: min(100%, 440px);
-  padding: 32px;
-  border: 4px solid #e6bd70;
-  box-shadow: 8px 8px 0 #0c2024, inset 0 0 0 4px #7f5a3b;
-  background: #31534c;
+  position: relative;
+  width: min(100%, 408px);
+  padding: 26px 28px 24px;
+  border: 3px solid #e2bd75;
+  box-shadow:
+    7px 7px 0 #101f1b,
+    inset 0 0 0 3px #8a6743,
+    inset 0 0 0 6px #355447;
+  background: linear-gradient(145deg, #35584a, #2c493e);
   image-rendering: pixelated;
 }
 
 .auth-brand {
   position: relative;
-  width: 120px;
-  height: 74px;
-  margin: 0 auto 20px;
+  width: 104px;
+  height: 64px;
+  margin: 0 auto 16px;
   overflow: hidden;
-  border: 3px solid #e6bd70;
-  background: #64b7c5;
+  border: 3px solid #e2bd75;
+  box-shadow: 3px 3px 0 #152c29;
+  background: #66b4b2;
 }
 
 .brand-sun {
@@ -35,8 +40,8 @@
   right: 15px;
   width: 18px;
   height: 18px;
-  background: #ffe295;
-  box-shadow: 0 0 0 4px rgba(255, 226, 149, 0.25);
+  background: #f5d17e;
+  box-shadow: 0 0 0 4px rgba(245, 209, 126, 0.22);
 }
 
 .brand-island {
@@ -46,8 +51,8 @@
   width: 86px;
   height: 47px;
   transform: rotate(-7deg);
-  background: #b98550;
-  box-shadow: 0 -10px 0 #6c9e4c, 0 10px 0 #248cb1;
+  background: #b77c48;
+  box-shadow: 0 -10px 0 #799650, 0 10px 0 #278bad;
 }
 
 .brand-palm {
@@ -70,91 +75,142 @@
 
 .eyebrow {
   margin: 0;
-  color: #d7bd7e;
-  font-size: 11px;
-  letter-spacing: 1.5px;
+  color: #d7bf83;
+  font-size: 10px;
+  letter-spacing: 1.3px;
   text-align: center;
 }
 
 .auth-card h1 {
-  margin: 10px 0;
-  color: #ffe6a4;
-  font-size: clamp(22px, 6vw, 30px);
-  letter-spacing: 2px;
+  margin: 8px 0 6px;
+  color: #f5dfa1;
+  font-size: clamp(21px, 5vw, 27px);
+  letter-spacing: 1.6px;
   text-align: center;
-  text-shadow: 3px 3px #714e32;
+  text-shadow: 2px 2px #714e32;
 }
 
 .auth-subtitle {
-  margin: 0 0 22px;
-  color: #d5e0bb;
-  font-size: 13px;
-  line-height: 1.6;
+  margin: 0 0 18px;
+  color: #d8dfc0;
+  font-size: 12px;
+  line-height: 1.5;
   text-align: center;
 }
 
 .auth-form {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .auth-form label {
   display: grid;
-  gap: 7px;
-  color: #f4dfaa;
-  font-size: 12px;
+  gap: 6px;
+  color: #f0dfb0;
+  font-size: 11px;
   font-weight: 700;
 }
 
 .auth-form input {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 3px solid #173b3b;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 2px solid #1c3b35;
   border-radius: 0;
   outline: none;
-  background: #f4eacb;
-  color: #243a36;
+  background: #f0e5c4;
+  color: #253a32;
   font: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 
 .auth-form input:focus {
-  border-color: #e6bd70;
-  box-shadow: 0 0 0 2px #f4eacb;
+  border-color: #efbd68;
+  background: #fff1cf;
+  box-shadow: 0 0 0 2px rgba(239, 189, 104, 0.35);
+}
+
+.password-control {
+  position: relative;
+  display: block;
+}
+
+.password-control input {
+  padding-right: 62px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  min-width: 46px;
+  min-height: 28px;
+  transform: translateY(-50%);
+  border: 1px solid #9a7947;
+  background: #e3c88c;
+  color: #35483a;
+  cursor: pointer;
+  font: 700 9px "Courier New", monospace;
+  letter-spacing: 0.5px;
+}
+
+.password-toggle:hover {
+  background: #f3d89a;
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #fff0bf;
+  outline-offset: 2px;
 }
 
 .field-hint {
-  color: #d5e0bb;
-  font-size: 11px;
+  color: #d8dfc0;
+  font-size: 10px;
   font-weight: 400;
 }
 
 .pixel-button {
-  min-height: 46px;
-  padding: 10px 16px;
-  border: 3px solid #fff0bc;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 2px solid #f7e6b2;
   border-radius: 0;
-  box-shadow: 4px 4px 0 #152c2d;
-  background: #d88742;
-  color: #fff3cf;
+  box-shadow: 3px 3px 0 #152c2d;
+  background: linear-gradient(#d8934d, #bf7136);
+  color: #fff3d4;
   cursor: pointer;
-  font: 700 13px "Courier New", monospace;
-  letter-spacing: 1px;
+  font: 700 12px "Courier New", monospace;
+  letter-spacing: 0.9px;
+  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
 }
 
 .pixel-button:hover:not(:disabled) {
   transform: translate(-1px, -1px);
-  background: #e49a50;
-  box-shadow: 5px 5px 0 #152c2d;
+  filter: brightness(1.09);
+  box-shadow: 4px 4px 0 #152c2d;
+}
+
+.pixel-button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #152c2d;
+}
+
+.pixel-button:focus-visible {
+  outline: 2px solid #fff0bc;
+  outline-offset: 3px;
 }
 
 .pixel-button:disabled {
   cursor: wait;
-  opacity: 0.7;
+  filter: grayscale(0.35);
+  opacity: 0.68;
 }
 
 .auth-submit {
-  margin-top: 4px;
+  margin-top: 3px;
+}
+
+.auth-submit.is-loading {
+  cursor: progress;
 }
 
 .auth-switch {
@@ -162,20 +218,29 @@
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 23px 0 0;
-  color: #d5e0bb;
-  font-size: 12px;
+  gap: 7px;
+  margin: 18px 0 0;
+  color: #d8dfc0;
+  font-size: 11px;
 }
 
 .text-button {
   padding: 4px;
   border: 0;
   background: transparent;
-  color: #ffe19a;
+  color: #f4d28c;
   cursor: pointer;
-  font: 700 12px "Courier New", monospace;
+  font: 700 11px "Courier New", monospace;
   text-decoration: underline;
+}
+
+.text-button:hover:not(:disabled) {
+  color: #fff0bf;
+}
+
+.text-button:focus-visible {
+  outline: 2px solid #f0cf87;
+  outline-offset: 2px;
 }
 
 .text-button:disabled {
@@ -237,7 +302,8 @@
 
 @media (max-width: 520px) {
   .auth-card {
-    padding: 24px 18px;
+    width: min(100%, 380px);
+    padding: 22px 18px 20px;
   }
 
   .account-bar {

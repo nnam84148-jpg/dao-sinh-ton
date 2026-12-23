@@ -18,6 +18,7 @@ export function AuthScreen({ initialError, onAuthenticated }: AuthScreenProps) {
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -28,6 +29,16 @@ export function AuthScreen({ initialError, onAuthenticated }: AuthScreenProps) {
 
     try {
       if (mode === 'register') {
+        const passwordByteLength = new TextEncoder().encode(password).length
+        if (password.length < 6) {
+          setError('Mật khẩu cần ít nhất 6 ký tự.')
+          return
+        }
+        if (passwordByteLength > 72) {
+          setError('Mật khẩu không được vượt quá 72 byte UTF-8.')
+          return
+        }
+
         const user = await registerAccount({ username, email, password })
         onAuthenticated(user, 'Đăng ký thành công! Chào mừng bạn đến đảo.')
       } else {
@@ -48,6 +59,7 @@ export function AuthScreen({ initialError, onAuthenticated }: AuthScreenProps) {
   function changeMode(nextMode: 'login' | 'register') {
     setMode(nextMode)
     setPassword('')
+    setIsPasswordVisible(false)
     setError('')
   }
 
@@ -105,21 +117,37 @@ export function AuthScreen({ initialError, onAuthenticated }: AuthScreenProps) {
 
           <label>
             Mat khau
-            <input
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              maxLength={72}
-              minLength={mode === 'register' ? 10 : 1}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
+            <span className="password-control">
+              <input
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                maxLength={72}
+                minLength={mode === 'register' ? 6 : 1}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                type={isPasswordVisible ? 'text' : 'password'}
+                value={password}
+              />
+              <button
+                aria-label={isPasswordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                aria-pressed={isPasswordVisible}
+                className="password-toggle"
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+                type="button"
+              >
+                {isPasswordVisible ? 'ẨN' : 'HIỆN'}
+              </button>
+            </span>
             {mode === 'register' && (
-              <span className="field-hint">It nhat 10 ky tu; toi da 72 byte UTF-8.</span>
+              <span className="field-hint">Ít nhất 6 ký tự; tối đa 72 byte UTF-8.</span>
             )}
           </label>
 
-          <button className="pixel-button auth-submit" disabled={isSubmitting} type="submit">
+          <button
+            aria-busy={isSubmitting}
+            className={`pixel-button auth-submit${isSubmitting ? ' is-loading' : ''}`}
+            disabled={isSubmitting}
+            type="submit"
+          >
             {isSubmitting
               ? 'DANG XU LY...'
               : mode === 'login'
